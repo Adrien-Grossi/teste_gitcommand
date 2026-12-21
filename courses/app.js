@@ -71,7 +71,7 @@
     ]
   };
   const copyGlass = (g) => ({ ...g, colors: g.colors.slice(), lights: g.lights.map((l) => ({ ...l })) });
-  const state = { marks: {}, dates: {}, custom: [], edits: {}, tab: "courses", skin: "carnet", glass: copyGlass(GLASS_DEFAULTS), v: 3 };
+  const state = { marks: {}, dates: {}, custom: [], edits: {}, sview: "urgence", saisle: "", fold: {}, tab: "courses", skin: "carnet", glass: copyGlass(GLASS_DEFAULTS), v: 3 };
 
   function load() {
     let saved = null;
@@ -85,6 +85,8 @@
       marks: isObj(d.marks) ? d.marks : {}, dates: isObj(d.dates) ? d.dates : {},
       custom: Array.isArray(d.custom) ? d.custom : [],
       edits: normalizeEdits(d.edits),
+      sview: d.sview === "rayons" ? "rayons" : "urgence", saisle: AISLES.some((a) => a.id === d.saisle) ? d.saisle : "",
+      fold: isObj(d.fold) ? Object.fromEntries(Object.entries(d.fold).filter(([, v]) => typeof v === "boolean")) : {},
       tab: /^(courses|ranger|frigo)$/.test(d.tab) ? d.tab : "courses",
       skin: SKINS[d.skin] ? d.skin : "carnet", glass: normalizeGlass(d.glass), v: 3
     };
@@ -322,24 +324,54 @@
       const d = state.dates[it.id];
       groups[stockGroup(d)].push({ it, d, days: isDate(d) ? daysLeft(d) : Infinity });
     }
-    let html = "";
-    for (const g of GROUPS) {
-      const rows = groups[g.id].sort((a, b) => a.days - b.days);
-      if (!rows.length) continue;
-      const head = '<div class="block-h"><h2>' + g.title + '</h2><span class="n">' + rows.length + "</span></div>";
-      const list = '<ul class="rows">' + rows.map(({ it, d, days }) => {
-        const when = isDate(d)
-          ? '<span class="when"><b>' + (days < 0 ? "−" + -days + " j" : days === 0 ? "Auj." : days === 1 ? "Demain" : days + " j") + "</b>" + shortDate(d) + "</span>"
-          : g.id === "undated" ? '<span class="when"><b>Dater</b></span>' : "";
-        return '<li data-id="' + esc(it.id) + '"><button class="tap" type="button" data-act="edit">' + itemLabel({ name: it.name, qty: it.qty }) + when + "</button>" +
-          '<button class="side" type="button" data-act="done">' + (g.id === "expired" ? ICON.trash + "Jeté" : ICON.check + "Fini") + "</button></li>";
-      }).join("") + "</ul>";
-      html += g.folded
-        ? '<details class="block ' + g.cls + '"><summary>' + head + "</summary>" + list + "</details>"
-        : '<section class="block ' + g.cls + '">' + head + list + "</section>";
+    const n = Object.values(groups).reduce((s, g) => s + g.length, 0);
+    const rowHtml = ({ it, d, days }, gid) => {
+      const when = isDate(d)
+        ? '<span class="when"><b>' + (days < 0 ? "−" + -days + " j" : days === 0 ? "Auj." : days === 1 ? "Demain" : days + " j") + "</b>" + shortDate(d) + "</span>"
+        : gid === "undated" ? '<span class="when"><b>Dater</b></span>' : "";
+      return '<li data-id="' + esc(it.id) + '"><button class="tap" type="button" data-act="edit">' + itemLabel({ name: it.name, qty: it.qty }) + when + "</button>" +
+        '<button class="side" type="button" data-act="done">' + (gid === "expired" ? ICON.trash + "Jeté" : ICON.check + "Fini") + "</button></li>";
+    };
+    const head = (title, count) => '<div class="block-h"><h2>' + title + '</h2><span class="n">' + count + "</span></div>";
+    const switcher = '<div class="chips stock-switch" role="group" aria-label="Façon de ranger la liste">' +
+      [["urgence", "Par urgence"], ["rayons", "Par rayon"]].map(([v, t]) =>
+        '<button class="pill' + (state.sview === v ? " accent" : "") + '" type="button" data-sview="' + v + '" aria-pressed="' + (state.sview === v) + '">' + t + "</button>").join("") + "</div>";
+    let html = n ? switcher : "";
+
+    if (state.sview === "urgence" || !n) {
+      // Chaque groupe se plie ; l'état (ouvert/fermé) est mémorisé pour ne pas se refermer à chaque action.
+      for (const g of GROUPS) {
+        const rows = groups[g.id].sort((a, b) => a.days - b.days);
+        if (!rows.length) continue;
+        const open = g.id in state.fold ? state.fold[g.id] : !g.folded;
+        html += '<details class="block ' + g.cls + '" data-g="' + g.id + '"' + (open ? " open" : "") + "><summary>" + head(g.title, rows.length) + "</summary>" +
+          '<ul class="rows">' + rows.map((r) => rowHtml(r, g.id)).join("") + "</ul></details>";
+      }
+    } else {
+      // Par rayon : des dossiers, puis le contenu d'un seul rayon à la fois.
+      const byAisle = {};
+      for (const a of cat) {
+        const rows = [];
+        for (const it of a.items) if (state.marks[it.id] === "got") { const d = state.dates[it.id]; rows.push({ it, d, days: isDate(d) ? daysLeft(d) : Infinity, g: stockGroup(d) }); }
+        if (rows.length) byAisle[a.id] = { a, rows: rows.sort((x, y) => x.days - y.days) };
+      }
+      if (state.saisle && !byAisle[state.saisle]) state.saisle = "";
+      if (!state.saisle) {
+        html += '<div class="folders">' + Object.values(byAisle).map(({ a, rows }) => {
+          const hot = rows.filter((r) => r.g === "expired").length, soon = rows.filter((r) => r.g === "soon").length;
+          const flag = hot ? '<span class="flag bad">' + hot + (hot > 1 ? " périmés" : " périmé") + "</span>" : soon ? '<span class="flag warn">' + soon + " à manger vite</span>" : "";
+          return '<button class="card folder" type="button" data-saisle="' + a.id + '"><b>' + esc(a.name) + '</b><span class="n">' + rows.length + (rows.length > 1 ? " articles" : " article") + "</span>" + flag + "</button>";
+        }).join("") + "</div>";
+      } else {
+        const cur = byAisle[state.saisle];
+        html += '<div class="aisle-nav"><button class="pill" type="button" data-saisle="">‹ Rayons</button><div class="aisle-tabs" id="aisleTabs">' +
+          Object.values(byAisle).map(({ a }) => '<button class="pill' + (a.id === state.saisle ? " accent" : "") + '" type="button" data-saisle="' + a.id + '">' + esc(a.name.replace(/ \(.*/, "")) + "</button>").join("") + "</div></div>" +
+          '<section class="block">' + head(cur.a.name, cur.rows.length) + '<ul class="rows">' + cur.rows.map((r) => rowHtml(r, r.g)).join("") + "</ul></section>";
+      }
     }
     $("stockList").innerHTML = html;
-    const n = Object.values(groups).reduce((s, g) => s + g.length, 0);
+    const active = $("stockList").querySelector(".aisle-tabs .accent");
+    if (active) { const box = active.parentNode; box.scrollLeft = active.offsetLeft - box.clientWidth / 2 + active.clientWidth / 2; }
     $("stockEmpty").hidden = n > 0;
     return { n, expired: groups.expired.length, soon: groups.soon.length, urgent: groups.expired.length + groups.soon.length };
   }
@@ -401,13 +433,145 @@
     toast("Articles réaffichés dans la liste", () => skipped.forEach((k) => (state.marks[k] = "skip")));
   });
 
+  /* Doublons : « œuf » / « oeufs », « liquide lave-vaisselle » / « liquide de lave-vaisselle » ... */
+  const STOP_WORDS = new Set(["de", "du", "des", "d", "la", "le", "les", "l", "au", "aux", "a", "et", "en", "un", "une"]);
+  const stem = (w) => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w);   // pluriels : œufs → œuf
+  const words = (s) => norm(s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae")).split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w)).map(stem);
+  function editDistance1(a, b) {   // vrai si a et b diffèrent d'une lettre au plus
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+  }
+  // Articles ressemblant au nom tapé. strong : sans doute le même article ; sinon simple suggestion (début de mot).
+  function similar(name, excludeId) {
+    const mine = words(name); if (!mine.length) return [];
+    const key = mine.slice().sort().join(""), out = [];
+    for (const it of allItems()) {
+      if (it.id === excludeId) continue;
+      const theirs = words(it.name), tkey = theirs.slice().sort().join("");
+      const strong = key === tkey || (key.length >= 5 && editDistance1(key, tkey));
+      const typing = mine.every((w) => w.length >= 2 && theirs.some((t) => t.startsWith(w)));
+      if (strong || typing) out.push({ it, strong });
+    }
+    return out.sort((a, b) => b.strong - a.strong).slice(0, 5);
+  }
+  const statusOf = (id) => (state.marks[id] === "got" ? "en stock" : state.marks[id] === "skip" ? "masqué (pas besoin)" : "déjà dans les courses");
+  // Remet un article existant dans la liste des courses (il était en stock ou masqué).
+  function bringBack(id) {
+    const before = { mark: state.marks[id], date: state.dates[id] }, it = itemById(id);
+    if (!before.mark) { toast("« " + it.name + " » est déjà dans les courses"); return; }
+    delete state.marks[id]; delete state.dates[id];
+    save(); render();
+    toast("Remis dans les courses : " + it.name, () => restore(id, before));
+  }
+  let pendingAdd = null;
+  function showHints() {
+    const name = $("addName").value, found = name.trim().length >= 2 ? similar(name) : [];
+    $("addHints").innerHTML = found.map(({ it, strong }) =>
+      '<button type="button" class="hint' + (strong ? " strong" : "") + '" data-hint="' + esc(it.id) + '"><b>' + esc(it.name) + "</b><span>" + esc(it.aisle) + " · " + statusOf(it.id) + "</span></button>").join("");
+    $("addConfirm").hidden = true; pendingAdd = null;
+  }
+  // Sans doute le même article qu'un article existant : on demande avant de créer un doublon.
+  function askTwin(name) {
+    const twin = similar(name).find((m) => m.strong); if (!twin) return false;
+    pendingAdd = twin.it.id;
+    $("addConfirmText").textContent = "« " + twin.it.name + " » existe déjà (" + twin.it.aisle + ", " + statusOf(twin.it.id) + "). C'est le même article ?";
+    $("addConfirm").hidden = false; return true;
+  }
+  $("addName").addEventListener("input", () => { spoken = []; showHints(); });
+  $("addSame").addEventListener("click", () => { if (pendingAdd) bringBack(pendingAdd); nextSpoken(); });
+  $("addHints").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-hint]"); if (!b) return;
+    bringBack(b.dataset.hint); nextSpoken();
+  });
+
+  /* Ajouter à la voix : « du lait et des œufs » → deux articles, proposés l'un après l'autre. */
+  let spoken = [];   // noms entendus, pas encore ajoutés
+  const cleanSpoken = (text) => text.toLowerCase()
+    .replace(/(?:^|\s)(?:s'il (?:te|vous) pla[iî]t|il me faut|il faut|j'ai besoin d[e']|je veux|ajoute|ajouter|rajoute|rajouter|mets|met|mettre|note|noter)(?=\s|$)/g, " ")
+    .replace(/\b(?:à la liste|sur la liste|dans la liste|aux courses|dans les courses)\b/g, " ")
+    .split(/\s*(?:,|\bet\b|\bpuis\b|\baussi\b)\s*/)
+    .map((s) => s.trim().replace(/^(?:du|de la|de l'|des|d'|un|une|le|la|les|l')\s*/, "").trim())
+    .filter((s) => s.length >= 2)
+    .map((s) => s[0].toUpperCase() + s.slice(1));
+  function showSpoken() {
+    const name = spoken.shift(); if (!name) return;
+    $("addName").value = name;
+    const hit = similar(name)[0];
+    if (hit) $("addAisle").value = hit.it.aisleId;   // même rayon que l'article qui ressemble
+    showHints();
+    $("addMicMsg").textContent = "Entendu : « " + name + " »" + (spoken.length ? " (puis : " + spoken.join(", ") + ")" : "") + ". Vérifie, puis touche Ajouter.";
+    askTwin(name);
+  }
+  // Après un ajout (ou « c'est lui ») : article entendu suivant, sinon on vide le champ.
+  function nextSpoken() {
+    if (spoken.length) { showSpoken(); return; }
+    $("addName").value = ""; $("addMicMsg").textContent = ""; showHints();
+  }
+  const dictAdd = {
+    on: false, rec: null,
+    set(listening) {
+      this.on = listening; $("addMic").classList.toggle("on", listening);
+      $("addMic").setAttribute("aria-label", listening ? "Arrêter le micro" : "Dire l'article");
+      if (listening) $("addMicMsg").textContent = "J'écoute… dis l'article";
+    },
+    stop() {
+      voice.sink = null;
+      const r = this.rec; this.rec = null; if (r) { try { r.abort(); } catch (e) {} }
+      if (voice.engine === "claude" && voice.claude && voice.claude.active()) voice.claude.stop().catch(() => {});
+      this.set(false);
+    },
+    done(text) {
+      this.stop();
+      const names = cleanSpoken(text || "");
+      if (!names.length) { $("addMicMsg").textContent = "Pas compris. Touche le micro et redis l'article."; return; }
+      spoken = names; showSpoken();
+    },
+    fail(code) { this.stop(); $("addMicMsg").textContent = (MIC_ERRORS[code] || "Le micro n'a pas marché.") + " (code : " + code + ")"; },
+    start() {
+      if (this.on) { this.stop(); return; }
+      if (voice.engine === "claude") {
+        voice.sink = (text, final) => { if (final) this.done(text); else $("addName").value = text; };
+        this.set(true);
+        voice.claude.start({ language: "fr" }).catch((e) => { const c = e && e.code; if (c !== "stopped" && c !== "dismissed") this.fail(c === "not_granted" ? "not-allowed" : c === "unavailable" ? "service-not-allowed" : "inconnu"); });
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { this.fail("unsupported"); return; }
+      const go = () => {
+        let r; try { r = new SR(); } catch (e) { this.fail("unsupported"); return; }
+        this.rec = r; let got = "";
+        r.lang = "fr-FR"; r.interimResults = true; r.maxAlternatives = 1;
+        r.onresult = (ev) => { const res = ev.results[ev.results.length - 1]; got = res[0].transcript; $("addName").value = got; if (res.isFinal && this.rec === r) this.done(got); };
+        r.onerror = (ev) => {
+          if (this.rec !== r || ev.error === "aborted") return;
+          if (ev.error === "no-speech") { this.stop(); $("addMicMsg").textContent = "Rien entendu. Retouche le micro."; } else this.fail(ev.error);
+        };
+        r.onend = () => { if (this.rec === r) { if (got) this.done(got); else this.stop(); } };
+        try { r.start(); this.set(true); } catch (e) { this.rec = null; this.fail("unsupported"); }
+      };
+      if (!voice.micOk && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); voice.micOk = true; go(); }, (err) => this.fail((err && err.name) || "inconnu"));
+      } else go();
+    }
+  };
+  $("addMic").addEventListener("click", () => dictAdd.start());
+  // Raccourci en haut de la liste : descend au champ « Ajouter » et lance le micro.
+  $("addTop").addEventListener("click", () => {
+    $("addBox").scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!dictAdd.on) dictAdd.start();
+  });
+
   $("addAisle").innerHTML = AISLES.map((a) => '<option value="' + a.id + '">' + esc(a.name) + "</option>").join("");
   $("addForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const name = $("addName").value.trim(); if (!name) return;
+    if (!pendingAdd && askTwin(name)) return;
+    pendingAdd = null; $("addConfirm").hidden = true;
     const item = { id: "c:" + Date.now().toString(36), name, aisle: $("addAisle").value };
     state.custom.push(item); save(); render();
-    $("addName").value = "";
+    nextSpoken();
     toast("Ajouté aux courses : " + name, () => { state.custom = state.custom.filter((c) => c.id !== item.id); });
   });
 
@@ -427,6 +591,13 @@
 
   // Chez moi : la ligne corrige la date ; « Fini » / « Jeté » remet l'article dans les courses.
   $("stockList").addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-sview], [data-saisle]");
+    if (nav) {
+      if (nav.dataset.sview) { state.sview = nav.dataset.sview; state.saisle = ""; } else state.saisle = nav.dataset.saisle;
+      save(); render();
+      if (nav.dataset.saisle !== undefined) { try { window.scrollTo(0, 0); } catch (err) {} }
+      return;
+    }
     const btn = e.target.closest("[data-act]"); if (!btn) return;
     const id = btn.closest("li").dataset.id;
     if (btn.dataset.act === "edit") { openLabeler([id]); return; }
@@ -435,6 +606,12 @@
     save(); render();
     toast(itemById(id).name + " · remis dans les courses", () => restore(id, before));
   });
+
+  // Un groupe plié ou déplié le reste, même quand la liste est redessinée (« Fini » sur plusieurs articles de suite).
+  $("stockList").addEventListener("toggle", (e) => {
+    const d = e.target, g = d.dataset && d.dataset.g;
+    if (g && state.fold[g] !== d.open) { state.fold[g] = d.open; save(); }
+  }, true);
 
   /* 6 bis. Appui long : modifier un article (nom, quantité, rayon, note) -------------------------- */
   let pressTimer = 0, pressShow = 0, pressFired = false, pressStart = null, pressLi = null, suppressClickUntil = 0;
@@ -482,10 +659,17 @@
     editingId = id; editorOpenedAt = Date.now();
     $("edTitle").textContent = "Modifier l'article";
     $("edName").value = it.name; $("edQty").value = it.qty; $("edNote").value = it.note; $("edAisle").value = it.aisleId;
-    $("edReset").hidden = !state.edits[id]; $("edDelete").hidden = !it.custom;
+    editHint(); $("edReset").hidden = !state.edits[id]; $("edDelete").hidden = !it.custom;
     $("editor").hidden = false;
     setTimeout(() => { try { $("edName").focus(); $("edName").select(); } catch (e) {} }, 60);
   }
+  // En renommant : prévient si un autre article porte déjà (à peu près) ce nom.
+  function editHint() {
+    const twin = editingId && similar($("edName").value, editingId).find((m) => m.strong), h = $("edHint");
+    h.hidden = !twin;
+    if (twin) h.textContent = "Attention : « " + twin.it.name + " » existe déjà (" + twin.it.aisle + ").";
+  }
+  $("edName").addEventListener("input", editHint);
   function closeEditor() { $("editor").hidden = true; editingId = null; }
   $("editor").addEventListener("click", (e) => {
     if (e.target.closest("[data-close-editor]") && Date.now() - editorOpenedAt > 350) closeEditor();   // ignore le relâchement qui suit l'appui long
@@ -738,10 +922,12 @@
       this.claude = d; this.engine = "claude";
       d.onState((s) => this.setButton(s.state === "listening" || s.state === "starting"));
       d.onPartial((x) => {
+        if (this.sink) { this.sink(x.text || "", false); return; }
         if (sheet.hidden || lb.pending || !x.text) return;
         const pv = $("lbPreview"); pv.className = "preview"; pv.textContent = "« " + (this.buffer + " " + x.text).trim() + " »";
       });
       d.onFinal((x) => {
+        if (this.sink) { if (x.text.trim()) this.sink(x.text, true); return; }
         if (sheet.hidden || !x.text.trim()) return;
         this.buffer = (this.buffer + " " + x.text).trim();
         clearTimeout(this.bufferTimer);

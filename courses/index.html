@@ -41,6 +41,7 @@
 
   <!-- Courses : ce qu'il reste à acheter -->
   <main class="view" id="v-courses">
+    <button class="pill addtop" id="addTop" type="button">🎤 Ajouter un article à la voix</button>
     <div id="shopList"></div>
     <div class="card empty" id="shopDone" hidden>
       <h2>Tout est dans le caddie</h2>
@@ -51,15 +52,31 @@
       <span id="skipText"></span>
       <button class="pill" id="unskipBtn" type="button">Réafficher</button>
     </div>
-    <details class="more">
-      <summary>Ajouter un article · sauvegarde</summary>
-      <div class="more-in">
-        <h3>Ajouter un article</h3>
-        <form id="addForm" autocomplete="off">
-          <input id="addName" placeholder="Ex. : Steaks hachés" aria-label="Nom de l'article" required>
-          <select id="addAisle" aria-label="Rayon"></select>
-          <button class="btn ghost" type="submit">Ajouter aux courses</button>
+    <section class="addbox" id="addBox">
+      <h3>Ajouter un article</h3>
+      <form id="addForm" autocomplete="off">
+        <div class="addrow">
+          <input id="addName" placeholder="Écris ou dis : « du lait et des œufs »" aria-label="Nom de l'article" required>
+          <button class="iconbtn" id="addMic" type="button" aria-label="Dire l'article">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+        </div>
+        <p class="small" id="addMicMsg" aria-live="polite"></p>
+        <select id="addAisle" aria-label="Rayon"></select>
+          <div class="hints" id="addHints" aria-live="polite"></div>
+          <div class="addconfirm" id="addConfirm" hidden>
+            <p id="addConfirmText"></p>
+            <div class="row2">
+              <button class="btn" type="button" id="addSame">Oui, c'est lui</button>
+              <button class="btn ghost" type="submit" id="addOther">Non, en ajouter un autre</button>
+            </div>
+          </div>
+          <button class="btn" type="submit">Ajouter aux courses</button>
         </form>
+    </section>
+    <details class="more">
+      <summary>Sauvegarde et transfert</summary>
+      <div class="more-in">
         <h3>Sauvegarder ou transférer mes données</h3>
         <p class="small">Copie le code, puis colle-le dans l'autre appareil ou l'autre version.</p>
         <button class="btn ghost" id="exportBtn" type="button">Copier mes données</button>
@@ -119,6 +136,7 @@
   <form class="picker-panel" id="editForm" role="dialog" aria-modal="true" aria-labelledby="edTitle" autocomplete="off">
     <h2 id="edTitle">Modifier l'article</h2>
     <label class="field">Nom<input id="edName" required maxlength="60"></label>
+    <p class="small hint-line" id="edHint" hidden></p>
     <div class="field-row">
       <label class="field">Quantité<input id="edQty" placeholder="ex. ×2, 1 kg" maxlength="24"></label>
       <label class="field">Rayon<select id="edAisle"></select></label>

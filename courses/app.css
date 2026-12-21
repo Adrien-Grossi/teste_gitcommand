@@ -227,6 +227,39 @@ details.block > summary::-webkit-details-marker { display: none; }
 details.block > summary h2::after { content: "Afficher"; font-family: var(--font-body); font-size: .75rem; color: var(--muted); }
 details.block[open] > summary h2::after { content: "Masquer"; }
 
+/* Façons de ranger « Chez moi » : par urgence ou par rayon (dossiers) */
+.stock-switch { margin: 12px 0 6px; }
+.addtop { margin: 12px 0 0; width: 100%; padding: 10px 14px; }
+.folders { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.folder { display: grid; gap: 4px; align-content: start; text-align: left; padding: 14px 16px; min-height: 84px; cursor: pointer; font: inherit; color: var(--ink); }
+.folder b { font-family: var(--font-display); font-size: 1.02rem; line-height: 1.2; }
+.folder .n { font-size: .85rem; color: var(--muted); }
+.folder .flag { font-size: .78rem; font-weight: 700; }
+.folder .flag.bad { color: var(--bad); }
+.folder .flag.warn { color: var(--warn); }
+.aisle-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.aisle-nav > .pill { flex: none; }
+.aisle-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; scroll-behavior: smooth; }
+.aisle-tabs::-webkit-scrollbar { display: none; }
+.aisle-tabs .pill { flex: none; white-space: nowrap; }
+.addbox { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 14px; }
+.addbox h3 { font-family: var(--font-display); font-size: 1rem; margin: 0 0 10px; }
+.addbox form { display: grid; gap: 8px; }
+.addrow { display: flex; gap: 8px; align-items: center; }
+.addrow input { flex: 1; min-width: 0; }
+.addrow .iconbtn.on { background: var(--hl); color: var(--hl-ink); animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 50% { transform: scale(1.08); } }
+.addbox .small:empty { display: none; }
+/* Doublons : suggestions sous le champ « Ajouter » */
+.hints { display: grid; gap: 6px; }
+.hint { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.hint.strong { border: 1px solid var(--warn); }
+.hint span { font-size: .8rem; color: var(--muted); }
+.addconfirm { display: grid; gap: 8px; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 12px; }
+.addconfirm p { margin: 0; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hint-line { color: var(--warn); margin: -4px 0 0; }
+
 /* 6. Écran « Ranger » : tient toujours dans l'écran, sans défiler -------- */
 /* Pendant qu'il est ouvert, la page derrière est masquée : seul le fond (ou la scène 3D) reste visible. */
 body.sheet-open { overflow: hidden; }

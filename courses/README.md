@@ -34,3 +34,6 @@ Le format est décrit en tête de la section 2 de `app.js` ; `normalize()` repre
 
 La page Claude se fabrique depuis la même source :
 `python3 tools/build_artifact.py <dossier>`, puis publier ce dossier avec `app.css`, `app.js`, `effects.js` et `vendor/`.
+
+**Chez moi** : « Par urgence » (groupes pliables, l'état est mémorisé) ou « Par rayon » (des dossiers, puis un rayon à la fois avec ses onglets).
+**Ajouter un article** : au clavier ou à la voix (« du lait et des œufs » → deux articles). L'appli signale les doublons (œuf/œufs, « liquide lave-vaisselle » / « liquide de lave-vaisselle ») et demande si c'est le même article.
